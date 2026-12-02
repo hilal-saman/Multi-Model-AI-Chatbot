@@ -1,0 +1,18 @@
+# .NET build dosyalari
+bin/
+obj/
+
+# Visual Studio ve VS Code
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Yerel ayarlar
+appsettings.Development.json
+appsettings.Local.json
+secrets.json
+
+# Ortam degiskenleri
+.env
+.env.*

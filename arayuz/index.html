@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+
+    <meta charset="UTF-8">
+    <title>Yapay Zeka Chatbot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        .markdown-icerik p { margin-bottom: 0.75rem; }
+        .markdown-icerik strong { font-weight: 600; color: #1f2937; }
+        .markdown-icerik ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.75rem; }
+        .markdown-icerik h3 { font-size: 1.125rem; font-weight: 600; margin-top: 1rem; margin-bottom: 0.5rem; }
+    </style>
+
+</head>
+
+<body class="bg-gray-100 h-screen flex flex-col font-sans">
+
+    <header class="bg-white shadow-md z-10 relative">
+        <div class="max-w-3xl mx-auto p-4 flex items-center justify-center">
+        <h1 class="text-xl font-semibold text-gray-800">Yapay Zeka Chatbot</h1>
+        </div>
+    </header>
+
+    <main id="sohbet-alani" class="flex-1 overflow-y-auto p-4 space-y-4">
+        <div id="sistem-mesaji" class="text-center text-gray-500 text-sm mt-10">
+            Merhaba hazırsan sohbete başlayalım!
+        </div>
+    </main>
+
+        <footer class="bg-white border-t border-gray-200 p-4 z-10 relative">
+
+            <div class="max-w-3xl mx-auto flex items-center gap-3">
+
+            <input type="file" id="dosya-secici" accept="image/*" class="hidden">
+
+            <button id="resim-sec-btn" class="text-gray-600 hover:text-purple-500 p-2 transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" />
+                </svg>
+            </button>
+
+            <select id="modelSecimi" style="padding: 10px; border-radius: 5px; margin-right: 10px; cursor: pointer;">
+                <option value="gemini">Gemini 2.5 Flash (Google)</option>
+                <option value="groq">GPT-OSS 20B (OpenAI)</option>
+            </select>
+            
+            <input type="text" id="mesaj-kutusu" placeholder="Mesaj yaz..." 
+                   class="flex-1 bg-gray-100 border border-transparent focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-blue-200 rounded-full px-5 py-3 outline-none transition-all">
+
+            <button id="gonder-btn" class="bg-purple-700 hover:bg-gray-600 text-white rounded-full w-12 h-12 flex items-center justify-center transition-colors shadow-md">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
+                </svg>
+            </button>
+
+            </div>
+
+        </footer>
+
+        <script>
+
+            let sohbetGecmisi = [];
+            let secilenResimBase64 = "";
+    
+            const dosyaSecici = document.getElementById('dosya-secici');
+            const mesajKutusu = document.getElementById('mesaj-kutusu');
+            const gonderBtn = document.getElementById('gonder-btn');
+            const resimSecBtn = document.getElementById('resim-sec-btn');
+            const sohbetAlani = document.getElementById('sohbet-alani');
+            const modelSecimiKutusu = document.getElementById('modelSecimi');
+
+            gonderBtn.addEventListener('click',mesajGonder);
+
+            mesajKutusu.addEventListener('keypress',function(olay){
+                if (olay.key === 'Enter'){
+                    mesajGonder();
+                }
+            });
+
+            resimSecBtn.addEventListener('click', function(){
+                dosyaSecici.click();
+            });
+
+            dosyaSecici.addEventListener('change', function(e){
+                const dosya = e.target.files[0];
+                if(dosya){
+                    const okuyucu = new FileReader();
+
+                    okuyucu.onload = function(olay){
+                        secilenResimBase64 = olay.target.result.split(',')[1];
+
+                        resimSecBtn.classList.remove('text-gray-600');
+                        resimSecBtn.classList.add('text-green-500');
+                    }
+
+                    okuyucu.readAsDataURL(dosya);
+                }
+            });
+
+            modelSecimiKutusu.addEventListener('change', function() {
+                if (this.value === 'groq') {
+                    resimSecBtn.classList.add('hidden');
+                    
+                    secilenResimBase64 = "";
+                    dosyaSecici.value = "";
+                    resimSecBtn.classList.remove('text-green-500');
+                    resimSecBtn.classList.add('text-gray-600');
+                } else {
+                    resimSecBtn.classList.remove('hidden');
+                }
+
+                sohbetGecmisi = [];
+
+                sohbetAlani.innerHTML = `
+                    <div id="sistem-mesaji" class="text-center text-gray-500 text-sm mt-10">
+                        Model değiştirildi.
+                    </div>`;
+            });
+
+            function mesajGonder() {
+
+                const sistemMesaji = document.getElementById('sistem-mesaji');
+                if (sistemMesaji) {
+                    sistemMesaji.remove();
+                }
+
+                let metin = mesajKutusu.value.trim();
+
+                if (metin==='' && secilenResimBase64 === ''){
+                    return;
+                }
+
+                let ekrandaGosterilecek = metin;
+
+                if (metin === '' && secilenResimBase64 !== '') {
+                ekrandaGosterilecek = "Görsel Gönderildi";
+                metin = "Bu resmi açıkla.";
+                }
+
+                ekranaMesajEkle(ekrandaGosterilecek, 'kullanici', secilenResimBase64);
+
+                mesajKutusu.value = '';
+
+                cevapGetir(metin);
+
+            }
+
+            function ekranaMesajEkle(mesajMetni, gonderen, resimBase64 = ""){
+
+                const satirDiv = document.createElement('div');
+                satirDiv.classList.add('flex', 'w-full');
+
+                const balonDiv = document.createElement('div');
+                balonDiv.classList.add('max-w-[75%]', 'px-5', 'py-3', 'rounded-2xl', 'text-sm', 'shadow-sm', 'break-words');
+
+                if(gonderen === 'kullanici' ) {
+                    satirDiv.classList.add('justify-end');
+                    balonDiv.classList.add('bg-purple-700', 'text-white', 'rounded-br-none');
+                }
+                else{
+                    satirDiv.classList.add('justify-start');
+                    balonDiv.classList.add('bg-white', 'text-gray-800', 'border', 'border-gray-200', 'rounded-bl-none');
+                    
+                }
+
+                if(gonderen === 'bot'){
+                    balonDiv.innerHTML = marked.parse(mesajMetni);
+                    balonDiv.classList.add('markdown-icerik');
+                }
+                else {
+                    if (resimBase64 !== "") {
+                        const resim = document.createElement('img');
+
+                        resim.src = "data:image/jpeg;base64," + resimBase64;
+                        resim.alt = "Gönderilen görsel";
+
+                        resim.classList.add(
+                            'max-w-[280px]',
+                            'w-full',
+                            'rounded-lg',
+                            'mb-3'
+                        );
+
+                        balonDiv.appendChild(resim);
+                    }
+
+                    const metinDiv = document.createElement('div');
+                    metinDiv.textContent = mesajMetni;
+
+                    balonDiv.appendChild(metinDiv);
+                }
+
+                satirDiv.appendChild(balonDiv);
+                sohbetAlani.appendChild(satirDiv);
+
+                sohbetAlani.scrollTop = sohbetAlani.scrollHeight;
+            }
+
+            async function cevapGetir(kullaniciMetni) {
+
+                mesajKutusu.disabled = true;
+                gonderBtn.disabled =true;
+
+                const yukleniyorDiv = document.createElement('div');
+                yukleniyorDiv.id = 'yukleniyor-balonu';
+                yukleniyorDiv.className = 'flex w-full justify-start'
+
+                yukleniyorDiv.innerHTML = ` <div class="bg-white text-gray-500 border border-gray-200 px-5 py-3 rounded-2xl rounded-bl-none text-sm shadow-sm animate-pulse">
+                    Düşünüyor...
+                </div> `;
+
+                sohbetAlani.appendChild(yukleniyorDiv);
+                sohbetAlani.scrollTop = sohbetAlani.scrollHeight;
+
+                try{
+                    const apiUrl = 'http://localhost:5127/api/chat';
+
+                    const anlikSecilenModel = document.getElementById("modelSecimi").value;
+
+                    const istekGövdesi = {
+                    SoruMetni : kullaniciMetni,
+                    ResimBase64: secilenResimBase64,
+                    GecmisMesajlar: sohbetGecmisi,
+                    secilenModel: anlikSecilenModel
+                    };
+
+                    const yanit = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(istekGövdesi)
+                    });
+
+                const veri = await yanit.json();
+
+                document.getElementById('yukleniyor-balonu').remove();
+
+                if (!yanit.ok || !veri.cevap) {
+                    const hataNedeni = veri.mesaj || "Google'dan geçerli bir cevap alınamadı. (Kota veya bağlantı sorunu)";
+                    ekranaMesajEkle( hataNedeni, 'bot');
+                    return;
+                }
+
+                ekranaMesajEkle(veri.cevap, 'bot');
+
+                sohbetGecmisi.push({ Rol: "user", Metin: kullaniciMetni });
+
+                sohbetGecmisi.push({ Rol: "model", Metin: veri.cevap });
+
+                }
+
+                catch(hata){
+
+                    if(document.getElementById('yukleniyor-balonu')) {
+                    document.getElementById('yukleniyor-balonu').remove();
+                }
+                    console.error("Bağlantı Hatası:", hata);
+
+                    ekranaMesajEkle("Sunucuya ulaşılamadı.", 'bot');
+                }
+
+                finally{
+                    mesajKutusu.disabled = false;
+                    gonderBtn.disabled = false;
+                    mesajKutusu.focus()
+
+                    secilenResimBase64 = "";
+                    dosyaSecici.value = "";
+                    resimSecBtn.classList.remove('text-green-500');
+                    resimSecBtn.classList.add('text-gray-600');
+                }
+            } 
+
+
+        </script>
+
+</body>
+
+</html>
